@@ -145,7 +145,7 @@ def evaluate(it: dict, now: datetime) -> dict:
 
     bright = has(BRIGHT, text)
     if bright:
-        score += 14
+        score += 8
         reasons.append("Hell (laut Inserat)")
     else:
         warnings.append("Helligkeit prüfen")
