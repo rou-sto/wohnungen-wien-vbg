@@ -1,1 +1,12 @@
 # wohnungen-wien-vbg
+
+Private Wohnungssuche für Wien und Vorarlberg. Ein Skript liest dreimal täglich öffentliche Mietinserate,
+filtert und bewertet sie nach den Vorgaben in `scraper/config.py` und zeigt sie auf einer kleinen Webseite.
+
+- `scraper/`: Auslesen (`sources.py`), Filter und Punkte (`score.py`), Ablauf (`scrape.py`)
+- `docs/`: die Seite. Sie wird mit den Daten in den Branch `gh-pages` gelegt.
+- `.github/workflows/`: `update.yml` (täglicher Lauf), `probe.yml` (kurzer Abruftest)
+
+Die Daten sind verschlüsselt, das Passwort steht im Secret `DATA_PASSWORD`. Gespeichert werden nur Eckdaten
+und der Link zum Originalinserat, keine Fotos oder Texte. Das Skript hält sich an robots.txt, fragt langsam ab
+und überspringt Seiten, die automatische Abrufe ablehnen.

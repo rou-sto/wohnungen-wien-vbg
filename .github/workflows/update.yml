@@ -1,0 +1,33 @@
+name: Wohnungen aktualisieren
+on:
+  schedule:
+    - cron: "17 5,11,17 * * *"   # 06:17, 12:17, 18:17 Uhr Winterzeit
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: {group: scrape, cancel-in-progress: false}
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q -r scraper/requirements.txt
+      - name: Letzten Stand holen
+        run: git fetch --depth=1 origin gh-pages && git show origin/gh-pages:data.enc > docs/data.enc || { rm -f docs/data.enc; echo "noch kein Stand"; }
+      - name: Portale abfragen
+        env:
+          DATA_PASSWORD: ${{ secrets.DATA_PASSWORD }}
+        run: |
+          test -n "$DATA_PASSWORD" || { echo "Secret DATA_PASSWORD fehlt"; exit 1; }
+          python scraper/scrape.py
+      - name: Seite veröffentlichen (Branch gh-pages, ohne Verlauf)
+        run: |
+          cd docs && rm -f data.local.json
+          git init -q -b gh-pages
+          git config user.name "wohnungen-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "Stand $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
