@@ -44,10 +44,12 @@ def test_partial_failure_keeps_items():
 def test_immobilo():
     card = """<p>1 Ergebnis</p><div class="js-serp-item"><button class="js-bookmark-btn" data-id="7" data-url="/x/7"
       data-title="Helle Wohnung" data-address="6850 Dornbirn" data-price="1.250,50" data-space="62,5" data-rooms="1.5"></button>
+      <div class="col-image"><img src="data:image/gif;base64,x" data-src="//cdn.example.org/7.jpg"></div>
       <a itemprop="clickout">Portal A</a><div class="card-body">Kaltmiete zzgl. NK</div></div>"""
     f = Fake(card)
     (it,) = sources.immobilo(f, "vorarlberg")
     assert (it["zip"], it["rent"], it["m2"], it["rooms"], it["origin"]) == ("6850", 1250.5, 62.5, 1.5, "Portal A")
+    assert it["image"] == "https://cdn.example.org/7.jpg"
     assert len(f.urls) == 1 and "pt=1500&sf=40" in f.urls[0]
     assert "Preis ohne Nebenkosten" in evaluate(it, NOW)["warnings"]
 
@@ -65,3 +67,12 @@ def test_all_districts_covered():
 
 def test_house_kind():
     assert sources.immobilo_haus(Fake("<p>0 Ergebnisse</p>"), "wien") == []
+
+
+def test_images():
+    from bs4 import BeautifulSoup
+    from images import bild_dibeo, bild_wohnnet
+    assert bild_dibeo({"images": [{"domain": "https://a.example", "path": "p", "title": "t"}]}) == "https://a.example/p/small-webp/t.webp"
+    assert bild_dibeo({}) is None
+    s = BeautifulSoup('<div class="realty-image"><img src="/img/placeholder.png"></div>', "lxml")
+    assert bild_wohnnet(s) is None

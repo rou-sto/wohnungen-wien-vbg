@@ -15,7 +15,7 @@ from sources import SOURCES
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 KEEP = ("id", "source", "url", "title", "zip", "city", "rent", "m2", "rooms", "available", "origin", "first_seen",
-        "score", "area", "region", "reasons", "warnings", "new", "alt")   # keine Fotos, keine Volltexte
+        "score", "area", "region", "reasons", "warnings", "new", "alt", "image")   # Bild nur als Adresse, keine Volltexte
 RULES = (f"Filter: höchstens {MAX_RENT:,} € im Monat, ab {MIN_M2} m², Wien 1–12 und 15–19, Vorarlberg im Rheintal "
          "und Raum Feldkirch, mindestens 3 Jahre Mietdauer. Keine Tauschwohnungen, WGs oder Kurzzeitmiete.").replace(",", ".", 1)
 
@@ -73,6 +73,7 @@ def main() -> int:
         best = it if old is None or it["score"] > old["score"] else old
         if old is not None:   # Kennungen der Doppelten merken, damit Merken/Ausblenden erhalten bleibt
             best["alt"] = [*old.get("alt", []), (old if best is it else it)["id"]]
+            best["image"] = best.get("image") or old.get("image") or it.get("image")
         results[k] = best
     live = {it["id"] for it in raw}
     out = sorted(({k: it.get(k) for k in KEEP} for it in results.values()), key=lambda x: (-x["score"], x["rent"]))

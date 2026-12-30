@@ -59,6 +59,9 @@
   .top .new{color:var(--red);font-weight:600;letter-spacing:.06em;margin-left:10px}
   .top .sc{color:var(--muted)}
   .top .sc b{font-size:22px;color:var(--ink);font-weight:700;margin-left:6px;letter-spacing:-.02em}
+  .img{display:flex;align-items:center;justify-content:center;aspect-ratio:3/2;background:var(--ph);overflow:hidden;
+    font-size:12px;color:var(--faint);text-decoration:none}
+  .img img{width:100%;height:100%;object-fit:cover;display:block}
   .price{font-size:32px;font-weight:700;letter-spacing:-.03em;margin-top:14px;line-height:1}
   .ttl{font-size:16px;font-weight:600;margin-top:10px;line-height:1.3}
   .addr{font-size:13px;color:var(--muted);margin-top:2px}
@@ -189,6 +192,8 @@ function card(x, i){
   return `<article class="it" data-id="${esc(x.id)}">
     <div class="top"><span><span class="n">${String(i + 1).padStart(2, '0')}</span>${x.new ? '<span class="new">NEU</span>' : ''}</span>
       <span class="sc">Punkte<b>${x.score}</b></span></div>
+    <a class="img" href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer" aria-label="Zum Inserat">${
+      /^https:\/\//.test(x.image || '') ? `<img src="${esc(x.image)}" alt="" loading="lazy" decoding="async">` : 'Kein Bild'}</a>
     <div class="price">€ ${fmt(x.rent)}</div>
     <div class="ttl">${esc(x.title || '')}</div>
     <div class="addr">${esc(place)}</div>
@@ -250,6 +255,11 @@ document.getElementById('list').addEventListener('click', e => {
     render(); return;
   }
 });
+
+// Bild lässt sich nicht laden (gelöscht, abgelaufen, gesperrt): Platzhalter statt kaputtem Symbol
+document.addEventListener('error', e => {
+  if(e.target.matches && e.target.matches('.img img')) e.target.parentNode.textContent = 'Kein Bild';
+}, true);
 
 async function unlock(pw, silent){
   try{

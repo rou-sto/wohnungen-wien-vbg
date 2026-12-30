@@ -9,6 +9,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 from config import MAX_RENT as MAX, MIN_M2 as MINM2, WIEN_BEZIRKE
+from images import bild_dibeo, bild_genossenschaften, bild_immobilo, bild_ohnemakler, bild_wohnnet
 
 
 
@@ -43,7 +44,7 @@ def dibeo(f, land="wie", max_pages=60):
             loc = c.get("location") or {}
             out.append(item("dibeo", c["id"], f"https://www.dibeo.at/expose/{c['id']}", c.get("title"), loc.get("zip"),
                             loc.get("municipality"), c.get("minPrice"), c.get("minArea"), c.get("minRoomsCount"),
-                            desc=c.get("description") or ""))
+                            desc=c.get("description") or "") | {"image": bild_dibeo(c)})
         p += 1
         if b["last"]:
             break
@@ -61,7 +62,7 @@ def wohnnet(f, land="wien", max_pages=60):
             cols = [txt(x) for x in r.select(".realty-detail-area-rooms > .col")]
             g = lambda k: next((num(x) for x in cols if k in x), None)
             out.append(item("wohnnet", href.rsplit("-", 1)[-1], "https://www.wohnnet.at" + href, txt(r.select_one("p.h4")), z, c,
-                            g("€"), g("m²"), g("Zimmer"), [txt(b) for b in r.select(".detail-page-badge")]))
+                            g("€"), g("m²"), g("Zimmer"), [txt(b) for b in r.select(".detail-page-badge")]) | {"image": bild_wohnnet(r)})
         p += 1
     return out
 
@@ -82,7 +83,7 @@ def immobilo(f, ort="vorarlberg", max_pages=100, typ="wohnung"):
             body = txt(c.select_one(".card-body"))
             out.append(item("immobilo", b["data-id"], "https://www.immobilo.at" + b["data-url"], b.get("data-title"), z, city,
                             num(b.get("data-price")), num(b.get("data-space")), num((b.get("data-rooms") or "").replace(".", ",")),
-                            ["Kaltmiete zzgl. NK"] if "zzgl. NK" in body else [], body) | {"origin": txt(src)})
+                            ["Kaltmiete zzgl. NK"] if "zzgl. NK" in body else [], body) | {"origin": txt(src), "image": bild_immobilo(c)})
         p += 1
     return out
 
@@ -106,7 +107,7 @@ def genossenschaften(f, land="wien", max_pages=10):
             t = txt(c.select_one("[itemprop=name]"))
             z, city = plz(t)
             out.append(item("genossenschaften", href.strip("/").split("/")[-1], "https://genossenschaften.immo" + href, t, z, city,
-                            num(v.get("Miete")), num(v.get("Fläche")), num(v.get("Zimmer")), [txt(b) for b in c.select(".badge")]))
+                            num(v.get("Miete")), num(v.get("Fläche")), num(v.get("Zimmer")), [txt(b) for b in c.select(".badge")]) | {"image": bild_genossenschaften(c)})
         nxt = next((a for a in s.select("nav a[href]") if "Nächste" in txt(a)), None)
         if not nxt:
             break
@@ -125,7 +126,7 @@ def ohnemakler(f, land="wien", max_pages=6):
             seen.add(a["href"]); new += 1
             z, city = plz(txt(a.select_one("h4 + div")))
             out.append(item("ohne-makler", a["data-om-id"], "https://www.ohne-makler.at" + a["href"], txt(a.h4), z, city,
-                            num(txt(a.select_one("span.text-xl"))), num(txt(a.select_one("[title=Wohnfläche]"))), num(txt(a.select_one("[title=Zimmer]")))))
+                            num(txt(a.select_one("span.text-xl"))), num(txt(a.select_one("[title=Wohnfläche]"))), num(txt(a.select_one("[title=Zimmer]")))) | {"image": bild_ohnemakler(a)})
         if new < 24:
             break
     return out
