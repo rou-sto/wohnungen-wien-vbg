@@ -96,3 +96,10 @@ def test_findings_second_run():
     assert not {"Balkon", "Garten"} & set(ev(description="Kein Balkon, kein Garten")["reasons"])
     for text in ("Wohnung 1070, 2 Zimmer", "Top 5 - 2 Zimmer", "Stiege 3, 2 Zimmer", "70 m², 2 Zimmer"):
         assert rooms_from_text(text) == 2, text
+
+
+def test_shared_titles_from_mails():
+    for t in ("Frauen-WG ab Februar", "Zimmer in 3er WG-Wohnung nähe U1"):
+        assert ev(title=t)["excluded"] == "WG", t
+    for t in ("Ideal für 3er-WG: helle Wohnung", "WG-geeignete Wohnung"):
+        assert ev(title=t)["excluded"] is None, t

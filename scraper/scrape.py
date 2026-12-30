@@ -12,6 +12,7 @@ from pathlib import Path
 from config import MAX_RENT, MIN_M2
 from core import Blocked, Fetcher, decrypt, encrypt, log, log_lines
 from gallery import GALERIE
+from mails import fetch_mails
 from score import evaluate, rooms_from_text
 from sources import SOURCES
 
@@ -93,13 +94,20 @@ def main() -> int:
         if items:
             ok.append(name)
             raw += items
+    if os.environ.get("MAIL_URL"):
+        try:
+            mailed = fetch_mails(os.environ["MAIL_URL"])
+            ok += sorted({f"{it['source']} (E-Mail)" for it in mailed})
+            raw += mailed
+        except Exception as e:   # Text der Ausnahme nicht ausgeben: er kann die geheime Adresse enthalten
+            log(f"Suchagenten-Mails: Fehler ({type(e).__name__})")
     if not raw:
         log("Keine Inserate gelesen, alter Stand bleibt")
         return 1
 
     results, reasons = {}, {}
     for it in raw:
-        it["first_seen"] = seen.setdefault(it["id"], now.isoformat())
+        it["first_seen"] = seen.setdefault(it["id"], it.get("mailed") or now.isoformat())
         it["rooms"] = it.get("rooms") or rooms_from_text(it.get("title"), it.get("description"), m2=it.get("m2"))
         it.update(evaluate(it, now))
         if it["excluded"]:

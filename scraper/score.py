@@ -21,6 +21,9 @@ SWAP = r"tauschwohnung|wohnungstausch|\btausche?\b|tausch gegen"
 SHARED = (r"wg-zimmer|zimmer in (?:einer |unserer |netter )?(?:\w+[- ])?wg|mitbewohner(?:in)? gesucht|"
           r"suchen? [^.]{0,30}mitbewohner|untermietzimmer|(?<!\d )(?<!\d-)(?<!\d)\bzimmer zu vermieten|studentenheim|"
           r"gemeinschaftsküche|co-?living")
+# nur im Titel: "Frauen-WG ab Februar", "Zimmer in 3er WG-Wohnung", nicht "ideal für 3er-WG"
+SHARED_TITLE = r"(?:frauen|männer|studenten|studentinnen|\der)[- ]?wg\b"
+SUITS_SHARED = r"geeignet|tauglich|ideal|perfekt|\bfür\b"
 SHORT = r"kurzzeit|zwischenmiete|zwischennutzung|ferienwohnung|kurzfristige vermietung|\bauf zeit\b|short[- ]term|serviced apartment"
 WANTED = r"^\s*(?:suche|gesucht|wohnung gesucht)\b|wohnung gesucht|suchen? (?:eine )?(?:miet)?wohnung"
 BASEMENT = r"souterrain|kellerwohnung|tiefparterre|wohnung im (?:untergeschoss|keller)"
@@ -126,6 +129,8 @@ def evaluate(it: dict, now: datetime) -> dict:
         drop("zu wenig Zimmer")
     if any(o in (it.get("origin") or "").lower() for o in MID_TERM_ORIGINS):
         drop("Kurzzeitmiete")
+    if has(SHARED_TITLE, title) and not has(SUITS_SHARED, title):
+        drop("WG")
     if has(RESERVED, title):
         drop("reserviert oder vergeben")
     if has(WANTED, title):

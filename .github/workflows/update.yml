@@ -23,6 +23,7 @@ jobs:
         if: ${{ !inputs.nur_seite }}
         env:
           DATA_PASSWORD: ${{ secrets.DATA_PASSWORD }}
+          MAIL_URL: ${{ secrets.MAIL_URL }}
         run: |
           test -n "$DATA_PASSWORD" || { echo "Secret DATA_PASSWORD fehlt"; exit 1; }
           python scraper/scrape.py
