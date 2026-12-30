@@ -100,6 +100,37 @@
   .empty{color:var(--muted);padding:40px var(--pad)}
   .more{display:block;margin:20px var(--pad) 0;border:1px solid var(--rule);background:none;padding:11px 18px;font-size:14px;cursor:pointer}
 
+  /* Karte */
+  .view-btn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);z-index:20;
+    border:0;background:var(--ink);color:var(--bg);padding:12px 24px;font-size:15px;font-weight:600;cursor:pointer}
+  main{padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
+  #mapbox{display:none}
+  body.map{overflow:hidden}
+  body.map #app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+  body.map .hd,body.map main{display:none}
+  body.map .bar{border-top:0;padding-top:env(safe-area-inset-top);flex:none}
+  body.map #mapbox{display:block;position:relative;flex:1;min-height:0;overflow:hidden}
+  body.map .view-btn{bottom:calc(env(safe-area-inset-bottom) + 40px)}
+  body.map.sheet .view-btn{display:none}
+  #map{position:absolute;inset:0;background:var(--ph);font:inherit}
+  #map .maplibregl-ctrl-attrib{font-size:11px;line-height:1.4}
+  .note{position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:3;background:var(--bg);border:1px solid var(--rule);
+    padding:8px 14px;font-size:14px;width:max-content;max-width:calc(100% - 120px)}
+  .note:empty{display:none}
+  .mk{font:600 13px/1 Inter,sans-serif;cursor:pointer;padding:0;color:var(--ink);background:var(--bg);border:1px solid var(--rule)}
+  .mk.preis{padding:7px 9px;white-space:nowrap;z-index:2}
+  .mk.kreis{border-radius:50%;background:rgba(17,17,17,.86);color:var(--bg);border-color:var(--bg)}
+  .mk.plz{background:rgba(255,255,255,.9);color:var(--ink);border:1.5px dashed var(--ink)}
+  .mk.an{background:var(--red);color:var(--bg);border-color:var(--red);z-index:3}
+  #sheet{display:none;position:absolute;z-index:10;background:var(--bg);left:0;right:0;bottom:0;height:60%;border-top:1px solid var(--rule);
+    flex-direction:column}
+  body.sheet #sheet{display:flex}
+  .sh{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:12px var(--pad);border-bottom:1px solid var(--rule)}
+  .sh b{display:block;font-size:15px} .sh span{font-size:12px;color:var(--muted)}
+  .sh button{border:0;background:none;padding:2px 0 8px 16px;font-size:14px;cursor:pointer}
+  #found{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
+  @media (min-width:700px){ #sheet{right:auto;top:0;height:auto;width:400px;border-top:0;border-right:1px solid var(--rule)} }
+
   /* Erklärung unten */
   details.info{margin:28px var(--pad) 0;color:var(--muted);font-size:13px;border-top:1px solid var(--hair);padding-top:12px}
   details.info summary{cursor:pointer;color:var(--ink)}
@@ -158,10 +189,21 @@
       <p id="rules"></p>
       <p>Punkte gibt es für hell, große Räume, hohe Decken, viele Fenster, Balkon, Garten, Größe, Preis und Lage.
       Hell und hohe Decken erkennt die Seite nur an Wörtern im Inserat. Die Reihung ist eine Vorauswahl, kein Urteil.</p>
+      <p>Auf der Karte steht ein Preis nur dort, wo Haus oder Straße bekannt sind. Schwarze Kreise zeigen die ungefähre Gegend,
+      meist bis etwa 600 m daneben. Bei gestrichelten Kreisen ist nur die Postleitzahl bekannt.</p>
       <p id="sources"></p>
       <div id="log"></div>
     </details>
   </main>
+  <div id="mapbox">
+    <div id="map"></div>
+    <div class="note" id="note" role="status"></div>
+    <section id="sheet" aria-label="Wohnungen an dieser Stelle">
+      <div class="sh"><div><b id="shTitle"></b><span id="shInfo"></span></div><button id="shClose">Schließen</button></div>
+      <div id="found"></div>
+    </section>
+  </div>
+  <button class="view-btn" id="viewBtn">Karte</button>
 </div>
 
 <dialog id="view" aria-label="Fotos">
@@ -288,15 +330,67 @@ function render(){
   const newCount = DATA.results.filter(x => x.new).length;
   document.getElementById('meta').textContent =
     `${fmt(r.length)} Treffer · ${newCount} neu · ${ago(DATA.updated)}`;
+  if(karte && document.body.classList.contains('map')) showOnMap(r);
 }
+
+// Karte: wird erst beim ersten Öffnen geladen
+let karte = null, open = null, openShown = PAGE, listTop = 0;
+const note = t => { document.getElementById('note').textContent = t; };
+function showOnMap(r){
+  const n = r.filter(x => x.geo).length;
+  note(!r.length ? 'Keine Treffer mit diesen Filtern.' : !n ? 'Die Lage kommt mit der nächsten Aktualisierung.' : '');
+  karte.zeige(r);
+  if(open) renderSheet(r);
+}
+function renderSheet(r = visible()){
+  const f = r.filter(x => open.has(x.id));
+  if(!f.length) return closeSheet();
+  const c = a => f.filter(x => x.geo && x.geo[2] === a).length;
+  document.getElementById('shTitle').textContent = f.length === 1 ? '1 Wohnung' : `${fmt(f.length)} Wohnungen`;
+  document.getElementById('shInfo').textContent = [[c('genau'), 'Lage genau'], [c('gegend'), 'Lage ungefähr'], [c('plz'), 'nur Postleitzahl bekannt']]
+    .filter(([n]) => n).map(([n, t], i, all) => all.length > 1 ? `${n} × ${t}` : t).join(' · ');
+  document.getElementById('found').innerHTML = f.slice(0, openShown).map(card).join('') +
+    (f.length > openShown ? '<button class="more" data-more>Mehr anzeigen</button>' : '');
+}
+function closeSheet(){
+  if(!open) return;
+  open = null; document.body.classList.remove('sheet'); document.getElementById('found').innerHTML = ''; karte.frei();
+}
+async function openMap(){
+  listTop = scrollY;
+  document.body.classList.add('map'); document.getElementById('viewBtn').textContent = 'Liste';
+  if(!karte){
+    note('Karte wird geladen …');
+    try{
+      if(!document.getElementById('mapcss')) document.head.insertAdjacentHTML('beforeend', '<link id="mapcss" rel="stylesheet" href="maplibre/maplibre-gl.css">');
+      const m = await import('./karte.js');
+      karte = await (openMap.p ||= m.starte(document.getElementById('map'), {fmt, onFree:closeSheet, onOpen:items => {
+        open = new Set(items.map(x => x.id)); openShown = PAGE; document.body.classList.add('sheet');
+        renderSheet(); document.getElementById('found').scrollTop = 0;
+      }}));
+    }catch(e){ openMap.p = null; note('Die Karte lässt sich hier nicht laden.'); return; }
+    if(filters.wien !== filters.vbg) karte.region(filters.wien ? 'Wien' : 'Vorarlberg');
+  }
+  karte.groesse(); render();
+}
+function closeMap(){
+  closeSheet(); document.body.classList.remove('map'); document.getElementById('viewBtn').textContent = 'Karte'; scrollTo(0, listTop);
+}
+document.getElementById('viewBtn').addEventListener('click', () => document.body.classList.contains('map') ? closeMap() : openMap());
+document.getElementById('shClose').addEventListener('click', closeSheet);
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !document.getElementById('view').open) closeSheet(); });
 
 document.getElementById('chips').addEventListener('click', e => {
   const f = e.target.dataset?.f; if(!f) return;
-  filters[f] = !filters[f]; e.target.setAttribute('aria-pressed', filters[f]); shown = PAGE; render();
+  filters[f] = !filters[f]; e.target.setAttribute('aria-pressed', filters[f]); shown = PAGE; closeSheet(); render();
+  if(karte && (f === 'wien' || f === 'vbg') && filters.wien !== filters.vbg) karte.region(filters.wien ? 'Wien' : 'Vorarlberg');
 });
 document.getElementById('sort').addEventListener('change', () => { shown = PAGE; render(); });
 document.getElementById('more').addEventListener('click', () => { shown += PAGE; render(); });
-document.getElementById('list').addEventListener('click', e => {
+document.getElementById('found').addEventListener('click', e => {
+  if(e.target.closest('[data-more]')){ openShown += PAGE; renderSheet(); }
+});
+for(const box of ['list', 'found']) document.getElementById(box).addEventListener('click', e => {
   const act = e.target.closest('[data-act]'); if(act){
     const id = act.closest('.it').dataset.id;
     if(act.dataset.act === 'save'){ toggle(saved, id);
@@ -346,7 +440,7 @@ view.addEventListener('keydown', e => {
   const strip = view.querySelector('.strip'), d = {ArrowRight:1, ArrowLeft:-1}[e.key];
   if(strip && d){ e.preventDefault(); step(strip, d); }
 });
-document.getElementById('list').addEventListener('click', e => {
+for(const box of ['list', 'found']) document.getElementById(box).addEventListener('click', e => {
   const im = e.target.closest('div.img .strip img'); if(!im) return;
   const x = DATA.results.find(r => r.id === im.closest('.it').dataset.id);
   if(x) openView({...x, images: [...im.parentNode.children].map(n => n.dataset.src || n.src)}, [...im.parentNode.children].indexOf(im));

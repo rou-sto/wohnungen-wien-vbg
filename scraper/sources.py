@@ -10,6 +10,7 @@ from bs4 import BeautifulSoup
 
 from config import MAX_RENT as MAX, MIN_M2 as MINM2, WIEN_BEZIRKE
 from gallery import original_immobilo
+from lage import lage_immobilo
 from images import bild_dibeo, bild_genossenschaften, bild_immobilo, bild_ohnemakler, bild_wohnnet
 
 
@@ -84,7 +85,8 @@ def immobilo(f, ort="vorarlberg", max_pages=100, typ="wohnung"):
             body = txt(c.select_one(".card-body"))
             out.append(item("immobilo", b["data-id"], original_immobilo(c) or "https://www.immobilo.at" + b["data-url"], b.get("data-title"), z, city,
                             num(b.get("data-price")), num(b.get("data-space")), num((b.get("data-rooms") or "").replace(".", ",")),
-                            ["Kaltmiete zzgl. NK"] if "zzgl. NK" in body else [], body) | {"origin": txt(src), "image": bild_immobilo(c)})
+                            ["Kaltmiete zzgl. NK"] if "zzgl. NK" in body else [], body) | {"origin": txt(src), "image": bild_immobilo(c),
+                            "geo": lage_immobilo(c, b.get("data-address"))})
         p += 1
     return out
 
