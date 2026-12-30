@@ -50,7 +50,7 @@ function sammeln(teil, out) {
   (teil.parts || []).forEach(t => sammeln(t, out));
 }
 
-/** Eigene Mailadresse, Abmelde-, Bestätigungs- und Verwaltungslinks bleiben im Postfach. */
+/** Entfernt Mailadressen und erkennbare Abmelde-, Bestätigungs- und Verwaltungslinks. */
 function sauber(t) {
   return t.replace(/https?:\/\/[^\s<>"']*(?:abmeld|unsubscribe|alertstop|alertedit|bestaetig|best%C3%A4tig|confirm|activate|verify)[^\s<>"']*/gi, '')
           .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '');

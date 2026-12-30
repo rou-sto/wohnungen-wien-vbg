@@ -1,16 +1,18 @@
-"""Liest Treffer aus den Suchagenten-Mails (willhaben, IMMMO). Die Mails liefert ein kleines Google-Skript
+"""Liest Treffer aus den Suchagenten-Mails (willhaben, IMMMO, Ländleimmo). Die Mails liefert ein kleines Google-Skript
 im eigenen Konto (Ordner google/), dessen geheime Adresse im Secret MAIL_URL steht.
 
-Ländleimmo: Aufbau der Treffer-Mails noch unbekannt, deshalb wird nur gezählt, bis die erste da ist.
+Ländleimmo nennt weder Fläche noch PLZ, nur Bezirk und Ort. Die PLZ kommt deshalb aus der Ortsliste.
 """
 from __future__ import annotations
 
 import re
 
 import requests
+from bs4 import BeautifulSoup
 
+from config import VBG_PLZ
 from core import log
-from sources import item, num, plz
+from sources import item, num, plz, txt
 
 WH_LINK = re.compile(r"([^<>]*)<https://www\.willhaben\.at/[^>]*?adId=(\d+)[^>]*>")
 IMMMO_LINK = re.compile(r"https://www\.immmo\.at/detail/(\d+)")
@@ -61,25 +63,57 @@ def immmo(text: str) -> list[dict]:
     return out
 
 
-PARSERS = {"no-reply@agent.willhaben.at": willhaben, "mailrobot@immmo.at": immmo}
+# Ort -> PLZ, z. B. "Sulz/Röthis" gilt für beide Orte; bei mehreren PLZ die erste
+VBG_ORT = {name.lower(): z for z, (names, _) in reversed(VBG_PLZ.items()) for name in names.split("/")}
+VBG_ORT["langen bei bregenz"] = VBG_ORT.pop("langen b. bregenz")
+
+
+def _price(t: str) -> float | None:
+    """Ländleimmo schreibt "€1,250" (Komma als Tausenderzeichen)."""
+    m = re.search(r"€\s*(\d[\d.,]*)", t)
+    if not m:
+        return None
+    n = re.sub(r"[.,](\d{1,2})$", r"_\1", m.group(1).rstrip(".,"))
+    return float(re.sub(r"[.,]", "", n).replace("_", "."))
+
+
+def laendleimmo(html: str) -> list[dict]:
+    out, seen = [], set()
+    for img in BeautifulSoup(html, "lxml").select("img[src*='/ad-image/']"):
+        m = re.search(r"/ad-image/(\d+)/", img["src"])
+        link, cell = img.find_parent("a"), img.find_parent("th", class_="wrapper-image")
+        if not (m and link and cell) or m.group(1) in seen:
+            continue
+        seen.add(m.group(1))
+        box = cell.parent
+        price = next((p for p in (_price(txt(b)) for b in box.select("b")) if p), None)
+        place = next((txt(p) for p in box.select("p.title") if txt(p).startswith("Vorarlberg")), "")
+        ort = place.split(",")[-1].strip()
+        title = img.get("alt") or ""
+        size = re.search(r"(\d{2,3}(?:,\d+)?)\s*(?:m²|m2|qm)", title)
+        out.append(item("Ländleimmo", m.group(1), link.get("href"), title, VBG_ORT.get(ort.lower()), ort, price,
+                        num(size and size.group(1)), None) | {"image": img["src"]})
+    return out
+
+
+PARSERS = {"no-reply@agent.willhaben.at": ("text", willhaben), "mailrobot@immmo.at": ("text", immmo),
+           "info@laendleimmo.at": ("html", laendleimmo)}
 
 
 def read_mails(mails: list[dict]) -> list[dict]:
-    found, unknown, empty = {}, 0, 0
+    found, empty = {}, 0
     for m in sorted(mails, key=lambda m: m["date"]):
-        parser = PARSERS.get(m["from"])
-        if not parser:
-            unknown += 1
+        if m["from"] not in PARSERS or m["subject"].startswith("Bitte bestätigen"):
             continue
-        items = parser(m["text"].replace("\r\n", "\n"))
+        field, parser = PARSERS[m["from"]]
+        items = parser((m.get(field) or "").replace("\r\n", "\n"))
         empty += not items
         for it in items:
-            image = (m.get("images") or {}).get(it["id"].split(":", 1)[1])
+            image = it.get("image") or (m.get("images") or {}).get(it["id"].split(":", 1)[1])
             first = found.get(it["id"], {}).get("mailed", m["date"])
             found[it["id"]] = it | {"origin": "per E-Mail", "image": image, "mailed": first}
     log(f"Suchagenten: {len(mails)} Mails, {len(found)} Inserate"
-        + (f", {empty} Mails ohne lesbares Inserat" if empty else "")
-        + (f", {unknown} Ländleimmo-Mails noch nicht auswertbar" if unknown else ""))
+        + (f", {empty} Mails ohne lesbares Inserat" if empty else ""))
     return list(found.values())
 
 

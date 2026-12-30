@@ -77,10 +77,10 @@ https://www.immmo.at/suche/X
 
 def test_mails():
     items = read_mails([
-        {"from": "no-reply@agent.willhaben.at", "date": "2026-12-30T05:00:00.000Z", "text": WH.replace("\n", "\r\n"), "images": {"11": "https://c/11.jpg"}},
-        {"from": "mailrobot@immmo.at", "date": "2026-12-29T05:00:00.000Z", "text": IM, "images": {}},
-        {"from": "mailrobot@immmo.at", "date": "2026-12-30T05:00:00.000Z", "text": IM, "images": {}},
-        {"from": "info@laendleimmo.at", "date": "2026-12-29T05:00:00.000Z", "text": "", "images": {}}])
+        {"subject": "x", "from": "no-reply@agent.willhaben.at", "date": "2026-12-30T05:00:00.000Z", "text": WH.replace("\n", "\r\n"), "images": {"11": "https://c/11.jpg"}},
+        {"subject": "x", "from": "mailrobot@immmo.at", "date": "2026-12-29T05:00:00.000Z", "text": IM, "images": {}},
+        {"subject": "x", "from": "mailrobot@immmo.at", "date": "2026-12-30T05:00:00.000Z", "text": IM, "images": {}},
+        {"subject": "Bitte bestätigen Sie", "from": "info@laendleimmo.at", "date": "2026-12-29T05:00:00.000Z", "text": "", "images": {}}])
     by = {i["id"]: i for i in items}
     assert set(by) == {"willhaben:11", "willhaben:12", "IMMMO:77"}
     a = by["willhaben:11"]
@@ -94,3 +94,28 @@ def test_mails():
     now = datetime(2026, 12, 30, 12, tzinfo=timezone.utc)
     assert evaluate({**c, "first_seen": c["mailed"]}, now)["excluded"] is None
     assert evaluate(b, now)["excluded"] == "WG"
+
+
+def LI(ad, title, price, *orte):
+    spans = "<span>,&nbsp;</span>".join(f"<span>{o}</span>" for o in orte)
+    a = f'<a href="http://url9402.laendleimmo.at/ls/click?upn={ad}"'
+    return f"""<table class="row"><tbody><tr><th class="wrapper-image small-12"><table><tr><th>{a}><img
+      src="https://www.laendleimmo.at/ad-image/{ad}/m" alt="{title}" class="sa-image"></a></th></tr></table></th>
+      <th class="description-right"><table><tr><th><table class="row"><tbody><tr><table><tr><th><h2>{a} class="title"><span><b>{title}</b></span></a></h2></th></tr></table></tr></tbody></table>
+      <table class="row"><tbody><tr><h2><p class="title"><b>
+         {price}
+      </b></p></h2></tr></tbody></table>
+      <table><tr><th><h2><p class="title">{spans}</p></h2></th></tr></table></th></tr></table></th></tr></tbody></table>"""
+
+
+def test_laendleimmo():
+    html = (LI(1, "Schöne 2-Zimmer Wohnung", "€1,250", "Vorarlberg", "Bludenz", "Bludenz")
+            + LI(2, "Helle 3-Zimmer-Wohnung, 70 m²", "€980", "Vorarlberg", "Feldkirch", "Rankweil")
+            + LI(3, "Wohnung in Egg", "€1,099.50", "Vorarlberg", "Bregenz", "Egg"))
+    items = read_mails([{"subject": "Neue Ergebnisse", "from": "info@laendleimmo.at", "date": "2026-12-30T16:00:00.000Z",
+                         "text": "", "html": "<div>" + html + "</div>", "images": {}}])
+    now = datetime(2026, 12, 30, 17, tzinfo=timezone.utc)
+    assert [(i["rent"], i["zip"], i["city"], i["m2"]) for i in items] == [
+        (1250, "", "Bludenz", None), (980, "6830", "Rankweil", 70), (1099.5, "", "Egg", None)]
+    assert items[1]["url"].endswith("upn=2") and items[1]["image"].endswith("/2/m")
+    assert [evaluate(i, now)["excluded"] for i in items] == ["Ort unbekannt", None, "Ort unbekannt"]

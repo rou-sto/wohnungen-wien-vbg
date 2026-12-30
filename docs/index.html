@@ -202,7 +202,7 @@ async function load(pw){
 
 const fmt = n => n == null ? '–' : n.toLocaleString('de-AT');
 const has = (x, ...t) => t.some(k => (x.reasons||[]).includes(k));
-const safeUrl = u => /^https:\/\//.test(u || '') ? esc(u) : '#';
+const safeUrl = u => /^https?:\/\//.test(u || '') ? esc(u) : '#';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function ago(iso){
   const m = Math.round((Date.now() - new Date(iso)) / 60000);
@@ -333,7 +333,7 @@ document.addEventListener('click', e => {
 const view = document.getElementById('view');
 function openView(x, i){
   view.querySelector('.stage').innerHTML = gallery(x, true).replace(/<span class="count">.*?<\/span>/, '');
-  view.querySelector('a').href = /^https:\/\//.test(x.url || '') ? x.url : '#';
+  view.querySelector('a').href = /^https?:\/\//.test(x.url || '') ? x.url : '#';
   view.querySelector('.vf').textContent = `€ ${fmt(x.rent)} · ${x.m2 ? fmt(x.m2) + ' m² · ' : ''}${[x.zip, x.city].filter(Boolean).join(' ')}`;
   document.body.style.overflow = 'hidden';
   view.showModal();
