@@ -1,15 +1,44 @@
 name: Wohnungen aktualisieren
 on:
   schedule:
-    - cron: "17 5,11,17 * * *"   # 06:17, 12:17, 18:17 Uhr Winterzeit
+    - cron: "7,27,47 4-21 * * *"   # nur nachsehen, ob ein Lauf fällig ist (6, 12, 18 Uhr Wien), siehe .github/due.sh
   workflow_dispatch:
     inputs:
       nur_seite: {description: "Nur die Seite neu veröffentlichen, Portale nicht abfragen", type: boolean, default: false}
 permissions:
   contents: write
-concurrency: {group: scrape, cancel-in-progress: false}
+  actions: write
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: due
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != schedule ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          api="repos/${{ github.repository }}"
+          stand=$(gh api "$api/contents/stand.txt?ref=gh-pages" -H "Accept: application/vnd.github.raw" 2>/dev/null) || stand=""
+          .github/due.sh "$stand" | tee result.txt
+          slot=$(sed -n 's/^slot=//p' result.txt)
+          # höchstens zwei Fehlversuche je Termin, damit die Portale bei Problemen Ruhe haben
+          failed=$(gh api "$api/actions/workflows/update.yml/runs?status=failure&created=%3E%3D$slot" --jq .total_count)
+          echo "Letzter Stand: ${stand:-unbekannt}, Fehlversuche: $failed"
+          if [ "$failed" -ge 2 ]; then echo "due=false" >> "$GITHUB_OUTPUT"; else grep '^due=' result.txt >> "$GITHUB_OUTPUT"; fi
+      - name: Zeitplan aktiv halten
+        # GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität ab
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/update.yml/enable"
   scrape:
+    needs: check
+    if: ${{ needs.check.outputs.due == 'true' }}
+    concurrency: {group: scrape, cancel-in-progress: false}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -18,7 +47,9 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -q -r scraper/requirements.txt
       - name: Letzten Stand holen
-        run: git fetch --depth=1 origin gh-pages && git show origin/gh-pages:data.enc > docs/data.enc || { rm -f docs/data.enc; echo "noch kein Stand"; }
+        run: |
+          git fetch --depth=1 origin gh-pages && git show origin/gh-pages:data.enc > docs/data.enc || { rm -f docs/data.enc; echo "noch kein Stand"; }
+          git show origin/gh-pages:stand.txt > docs/stand.txt || rm -f docs/stand.txt
       - name: Portale abfragen
         if: ${{ !inputs.nur_seite }}
         env:
@@ -26,7 +57,9 @@ jobs:
           MAIL_URL: ${{ secrets.MAIL_URL }}
         run: |
           test -n "$DATA_PASSWORD" || { echo "Secret DATA_PASSWORD fehlt"; exit 1; }
+          start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           python scraper/scrape.py
+          echo "$start" > docs/stand.txt
       - name: Seite veröffentlichen (Branch gh-pages, ohne Verlauf)
         run: |
           cd docs && rm -f data.local.json
