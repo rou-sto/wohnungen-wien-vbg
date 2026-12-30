@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import json
 import os
 import re
@@ -92,12 +93,13 @@ def _key(password: str, salt: bytes, iterations: int) -> bytes:
 def encrypt(obj, password: str) -> dict:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     salt, iv = os.urandom(16), os.urandom(12)
-    ct = AESGCM(_key(password, salt, ITER)).encrypt(iv, json.dumps(obj, ensure_ascii=False).encode(), None)
+    ct = AESGCM(_key(password, salt, ITER)).encrypt(iv, gzip.compress(json.dumps(obj, ensure_ascii=False).encode()), None)
     b = lambda x: base64.b64encode(x).decode()
-    return {"v": 1, "iter": ITER, "salt": b(salt), "iv": b(iv), "ct": b(ct)}
+    return {"v": 2, "gz": True, "iter": ITER, "salt": b(salt), "iv": b(iv), "ct": b(ct)}
 
 
 def decrypt(blob: dict, password: str):
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     d = base64.b64decode
-    return json.loads(AESGCM(_key(password, d(blob["salt"]), blob["iter"])).decrypt(d(blob["iv"]), d(blob["ct"]), None))
+    pt = AESGCM(_key(password, d(blob["salt"]), blob["iter"])).decrypt(d(blob["iv"]), d(blob["ct"]), None)
+    return json.loads(gzip.decompress(pt) if blob.get("gz") else pt)

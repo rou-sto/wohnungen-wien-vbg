@@ -5,17 +5,19 @@ import json
 import os
 import re
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from config import MAX_RENT, MIN_M2
 from core import Blocked, Fetcher, decrypt, encrypt, log, log_lines
+from gallery import GALERIE
 from score import evaluate, rooms_from_text
 from sources import SOURCES
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 KEEP = ("id", "source", "url", "title", "zip", "city", "rent", "m2", "rooms", "available", "origin", "first_seen",
-        "score", "area", "region", "reasons", "warnings", "new", "alt", "image")   # Bild nur als Adresse, keine Volltexte
+        "score", "area", "region", "reasons", "warnings", "new", "alt", "image", "images", "gid")   # Bild nur als Adresse, keine Volltexte
 RULES = (f"Filter: höchstens {MAX_RENT:,} € im Monat, ab {MIN_M2} m², Wien 1–12 und 15–19, Vorarlberg im Rheintal "
          "und Raum Feldkirch, mindestens 3 Jahre Mietdauer. Keine Tauschwohnungen, WGs oder Kurzzeitmiete.").replace(",", ".", 1)
 
@@ -40,6 +42,41 @@ def read_source(f, name: str, parts: list, **kw) -> list[dict]:
         except Exception as e:  # ein kaputter Teil soll den Rest nicht stoppen
             log(f"{name} {place}: Fehler ({type(e).__name__}: {str(e)[:120]})")
     return list(items.values())
+
+
+EXPIRES = {"ohne-makler"}          # Bildadressen laufen ab, deshalb bei jedem Lauf neu holen
+GALLERY_SECONDS = float(os.environ.get("GALLERY_SECONDS", "900"))   # der Rest kommt beim nächsten Lauf dran
+
+
+def add_galleries(f, results: list[dict], known: dict[str, list]) -> None:
+    """Holt die Fotoadressen von den Detailseiten, beste Wohnungen zuerst. Bekannte werden nicht neu abgerufen.
+
+    known: Kennung -> Fotoadressen aus dem letzten Lauf. pages: Seiten derselben Wohnung mit Galerie.
+    """
+    end, blocked, n = time.monotonic() + GALLERY_SECONDS, set(), {"neu": 0, "bekannt": 0, "offen": 0, "Fehler": 0}
+    for it in results:
+        pages = [p for p in it.get("pages", []) if p[0] in GALERIE]
+        if not pages:
+            continue
+        source, gid, url = next((p for p in pages if p[1] in known), pages[0])
+        if gid in known and source not in EXPIRES:
+            it["images"], it["gid"] = known[gid], gid
+            n["bekannt"] += 1
+            continue
+        if source in blocked or time.monotonic() > end:
+            n["offen"] += 1
+            continue
+        try:
+            it["images"], it["gid"] = GALERIE[source](f.get(url).text), gid
+            n["neu"] += 1
+        except Blocked as e:
+            blocked.add(source)
+            n["offen"] += 1
+            log(f"Fotos {source}: gesperrt ({e}), Rest der Quelle übersprungen")
+        except Exception as e:  # z. B. Inserat gerade gelöscht
+            n["Fehler"] += 1
+            print(f"Fotos {source}: {type(e).__name__}", flush=True)
+    log(f"Fotogalerien: {n}")
 
 
 def main() -> int:
@@ -68,15 +105,19 @@ def main() -> int:
         if it["excluded"]:
             reasons[it["excluded"]] = reasons.get(it["excluded"], 0) + 1
             continue
+        it["pages"] = [(it["source"], it["id"], it["url"])]
         k = same_flat(it)
         old = results.get(k)
         best = it if old is None or it["score"] > old["score"] else old
         if old is not None:   # Kennungen der Doppelten merken, damit Merken/Ausblenden erhalten bleibt
             best["alt"] = [*old.get("alt", []), (old if best is it else it)["id"]]
+            best["pages"] = old["pages"] + it["pages"]
             best["image"] = best.get("image") or old.get("image") or it.get("image")
         results[k] = best
     live = {it["id"] for it in raw}
-    out = sorted(({k: it.get(k) for k in KEEP} for it in results.values()), key=lambda x: (-x["score"], x["rent"]))
+    ranked = sorted(results.values(), key=lambda x: (-x["score"], x["rent"]))
+    add_galleries(f, ranked, {r["gid"]: r["images"] for r in prev.get("results", []) if r.get("gid")})
+    out = [{k: it[k] for k in KEEP if it.get(k) is not None} for it in ranked]
     log(f"Gelesen {len(raw)}, passend {len(out)}, aussortiert {reasons}")
     data = {"updated": now.isoformat(), "rules": RULES, "sources": ok, "results": out,
             "seen": {k: v for k, v in seen.items()

@@ -45,10 +45,11 @@ def test_immobilo():
     card = """<p>1 Ergebnis</p><div class="js-serp-item"><button class="js-bookmark-btn" data-id="7" data-url="/x/7"
       data-title="Helle Wohnung" data-address="6850 Dornbirn" data-price="1.250,50" data-space="62,5" data-rooms="1.5"></button>
       <div class="col-image"><img src="data:image/gif;base64,x" data-src="//cdn.example.org/7.jpg"></div>
-      <a itemprop="clickout">Portal A</a><div class="card-body">Kaltmiete zzgl. NK</div></div>"""
+      <a itemprop="clickout" href="https://portal-a.example/7">Portal A</a><div class="card-body">Kaltmiete zzgl. NK</div></div>"""
     f = Fake(card)
     (it,) = sources.immobilo(f, "vorarlberg")
     assert (it["zip"], it["rent"], it["m2"], it["rooms"], it["origin"]) == ("6850", 1250.5, 62.5, 1.5, "Portal A")
+    assert it["url"] == "https://portal-a.example/7"
     assert it["image"] == "https://cdn.example.org/7.jpg"
     assert len(f.urls) == 1 and "pt=1500&sf=40" in f.urls[0]
     assert "Preis ohne Nebenkosten" in evaluate(it, NOW)["warnings"]
@@ -76,3 +77,27 @@ def test_images():
     assert bild_dibeo({}) is None
     s = BeautifulSoup('<div class="realty-image"><img src="/img/placeholder.png"></div>', "lxml")
     assert bild_wohnnet(s) is None
+
+
+def test_galleries(monkeypatch):
+    import scrape
+    from gallery import galerie_wohnnet
+    html = '<script type="application/ld+json">{"a": {"image": ["https://a.example/1.jpg", "http://a.example/2.jpg", "https://a.example/agency-logo.png"]}}</script>'
+    assert galerie_wohnnet(html) == ["https://a.example/1.jpg", "https://a.example/2.jpg"]
+
+    class F(Fake):
+        def get(self, url):
+            if "zu" in url:
+                raise Blocked("HTTP 403")
+            if "weg" in url:
+                raise ValueError("404")
+            return super().get(url)
+    f = F(html)
+    R = lambda *p: {"pages": list(p)}
+    rs = [R(("immobilo", "immobilo:1", "u"), ("wohnnet", "wohnnet:1", "https://w/1")), R(("wohnnet", "wohnnet:2", "https://w/2")),
+          R(("immobilo", "immobilo:3", "u")), R(("wohnnet", "wohnnet:4", "https://w/weg")), R(("dibeo", "dibeo:5", "https://d/zu")),
+          R(("dibeo", "dibeo:6", "https://d/6"))]
+    scrape.add_galleries(f, rs, {"wohnnet:2": ["https://alt/2.jpg"]})
+    assert len(rs[0]["images"]) == 2 and rs[0]["gid"] == "wohnnet:1"
+    assert rs[1]["images"] == ["https://alt/2.jpg"] and f.urls == ["https://w/1"]
+    assert all("images" not in r for r in rs[2:])
