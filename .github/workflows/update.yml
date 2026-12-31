@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       nur_seite: {description: "Nur die Seite neu veröffentlichen, Portale nicht abfragen", type: boolean, default: false}
+      nur_wenn_faellig: {description: "Nur abfragen, wenn ein Lauf fällig ist (nutzt der Google-Zeitgeber)", type: boolean, default: false}
 permissions:
   contents: write
   actions: write
@@ -20,15 +21,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" != schedule ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "${{ github.event_name }}" != schedule ] && [ "${{ inputs.nur_wenn_faellig }}" != true ]; then echo "due=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           api="repos/${{ github.repository }}"
           stand=$(gh api "$api/contents/stand.txt?ref=gh-pages" -H "Accept: application/vnd.github.raw" 2>/dev/null) || stand=""
           .github/due.sh "$stand" | tee result.txt
           slot=$(sed -n 's/^slot=//p' result.txt)
           # höchstens zwei Fehlversuche je Termin, damit die Portale bei Problemen Ruhe haben
           failed=$(gh api "$api/actions/workflows/update.yml/runs?status=failure&created=%3E%3D$slot" --jq .total_count)
-          echo "Letzter Stand: ${stand:-unbekannt}, Fehlversuche: $failed"
-          if [ "$failed" -ge 2 ]; then echo "due=false" >> "$GITHUB_OUTPUT"; else grep '^due=' result.txt >> "$GITHUB_OUTPUT"; fi
+          # läuft gerade schon ein Abruf, keinen zweiten anhängen
+          active=$(gh api "$api/actions/workflows/update.yml/runs?status=in_progress" --jq '[.workflow_runs[] | select(.id != ${{ github.run_id }})] | length')
+          echo "Letzter Stand: ${stand:-unbekannt}, Fehlversuche: $failed, laufende Abrufe: $active"
+          if [ "$failed" -ge 2 ] || [ "$active" -gt 0 ]; then echo "due=false" >> "$GITHUB_OUTPUT"; else grep '^due=' result.txt >> "$GITHUB_OUTPUT"; fi
       - name: Zeitplan aktiv halten
         # GitHub schaltet Zeitpläne in öffentlichen Repos nach 60 Tagen ohne Aktivität ab
         continue-on-error: true
