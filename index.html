@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Heimat">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<title>Heimat</title>
+<style>
+  @font-face{font-family:"Inter";font-style:normal;font-weight:300 700;font-display:swap;
+    src:url(inter-latin.woff2) format("woff2")}
+  :root{
+    color-scheme:light;   /* immer hell, auch wenn das Gerät auf dunkel steht */
+    --bg:#fff; --ink:#111; --muted:#5c5c57; --faint:#73736d; --rule:#111; --hair:#dcdcd6;
+    --ph:#efeeea; --red:#d90512;
+    --pad:20px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.4 Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Helvetica,Arial,sans-serif;
+    font-feature-settings:"tnum" 1;-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+  button,select,input{font:inherit;color:inherit}
+  a{color:inherit}
+
+  /* Kopf */
+  .hd{padding:calc(env(safe-area-inset-top) + 40px) var(--pad) 18px;max-width:800px;margin:0 auto}
+  .eyebrow{font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+  h1{font-size:42px;line-height:1;font-weight:700;letter-spacing:-.03em;margin:14px 0 0}
+  .meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;color:var(--muted);margin-top:14px}
+
+  /* Filterzeile: klebt oben, scrollt seitlich */
+  .bar{position:sticky;top:0;z-index:5;background:var(--bg);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);
+  }
+  .chips{display:flex;align-items:center;gap:18px;overflow-x:auto;white-space:nowrap;scrollbar-width:none;
+    padding:12px var(--pad);max-width:800px;margin:0 auto}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;border:0;background:none;padding:2px 0;font-size:14px;color:var(--faint);cursor:pointer}
+  .chip[aria-pressed=true]{color:var(--red);text-decoration:underline;text-underline-offset:5px;text-decoration-thickness:1.5px}
+  .sortwrap{flex:none;position:relative}
+  select.sort{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0 16px 0 0;margin:0;
+    font-size:13px;color:var(--ink);cursor:pointer;text-align:right}
+  .sortwrap:after{content:"↓";position:absolute;right:0;top:0;font-size:13px;pointer-events:none}
+
+  /* Liste */
+  main{padding:0 0 calc(env(safe-area-inset-bottom) + 32px);max-width:800px;margin:0 auto}
+  .list{display:grid}
+  @media (min-width:700px){ .list{grid-template-columns:1fr 1fr;column-gap:0}
+    .it:nth-child(odd){border-right:1px solid var(--hair)} }
+  .it{padding:16px var(--pad) 22px;border-bottom:1px solid var(--rule);display:flex;flex-direction:column}
+  .top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;font-size:12px}
+  .top .n{font-weight:600}
+  .top .new{color:var(--red);font-weight:600;letter-spacing:.06em;margin-left:10px}
+  .top .sc{color:var(--muted)}
+  .top .sc b{font-size:22px;color:var(--ink);font-weight:700;margin-left:6px;letter-spacing:-.02em}
+  .img{position:relative;aspect-ratio:3/2;background:var(--ph);overflow:hidden;font-size:12px;color:var(--faint)}
+  .none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .strip{display:flex;height:100%;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;cursor:zoom-in}
+  .strip::-webkit-scrollbar{display:none}
+  .strip img{flex:none;width:100%;height:100%;object-fit:cover;scroll-snap-align:start;scroll-snap-stop:always;display:block}
+  .count{position:absolute;right:8px;bottom:8px;background:rgba(255,255,255,.88);color:var(--ink);padding:2px 7px;font-size:12px;pointer-events:none}
+  .nav{display:none;position:absolute;top:0;bottom:0;width:44px;border:0;background:none;font-size:22px;cursor:pointer;padding:0}
+  .nav span{background:rgba(255,255,255,.88);color:var(--ink);padding:4px 9px}
+  .nav.prev{left:0} .nav.next{right:0}
+  @media (hover:hover){ .multi .nav{display:block;opacity:0;transition:opacity .15s} .multi:hover .nav,.nav:focus-visible{opacity:1} }
+
+  a.img{display:block;text-decoration:none} .one .strip{cursor:pointer}
+
+  /* Fotos groß */
+  #view{border:0;padding:0;margin:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;background:var(--bg);color:var(--ink)}
+  #view[open]{display:flex;flex-direction:column}
+  #view .vh{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:14px;
+    padding:calc(env(safe-area-inset-top) + 12px) var(--pad) 12px}
+  #view .vh a{font-weight:600;text-decoration:none}
+  #view .vh button{border:0;background:none;padding:8px 0 8px 16px;cursor:pointer}
+  #view .img{flex:1;min-height:0;aspect-ratio:auto;background:var(--bg)}
+  #view .strip{cursor:default} #view .strip img{object-fit:contain}
+  #view .count{position:static;padding:0;font-size:14px;color:var(--muted)}
+  #view .vf{padding:10px var(--pad) calc(env(safe-area-inset-bottom) + 14px);font-size:13px;color:var(--muted);text-align:center}
+  .price{font-size:32px;font-weight:700;letter-spacing:-.03em;margin-top:14px;line-height:1}
+  .ttl{font-size:16px;font-weight:600;margin-top:10px;line-height:1.3}
+  .addr{font-size:13px;color:var(--muted);margin-top:2px}
+  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:16px;border-top:1px solid var(--hair)}
+  .grid div{padding-top:8px;font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-right:6px}
+  .grid small{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:400;margin-bottom:3px}
+  .feat{font-size:14px;margin-top:14px}
+  .warn{font-size:13px;color:var(--red);margin-top:6px}
+  .act{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;margin-top:16px;font-size:14px}
+  .act .go,.act button{white-space:nowrap}
+  .act .go{font-weight:600;text-decoration:none}
+  .act button{border:0;background:none;padding:0;color:var(--faint);cursor:pointer}
+  .act button[aria-pressed=true]{color:var(--ink)}
+  .act .src{flex-basis:100%;font-size:12px;color:var(--faint)}
+  .empty{color:var(--muted);padding:40px var(--pad)}
+  .more{display:block;margin:20px var(--pad) 0;border:1px solid var(--rule);background:none;padding:11px 18px;font-size:14px;cursor:pointer}
+
+  /* Karte */
+  .view-btn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 22px);z-index:20;
+    border:0;background:var(--ink);color:var(--bg);padding:12px 24px;font-size:15px;font-weight:600;cursor:pointer}
+  main{padding-bottom:calc(env(safe-area-inset-bottom) + 90px)}
+  #mapbox{display:none}
+  body.map{overflow:hidden}
+  body.map #app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+  body.map .hd,body.map main{display:none}
+  body.map .bar{border-top:0;padding-top:env(safe-area-inset-top);flex:none}
+  body.map #mapbox{display:block;position:relative;flex:1;min-height:0;overflow:hidden}
+  body.map .view-btn{bottom:calc(env(safe-area-inset-bottom) + 40px)}
+  body.map.sheet .view-btn{display:none}
+  #map{position:absolute;inset:0;background:var(--ph);font:inherit}
+  #map .maplibregl-ctrl-attrib{font-size:11px;line-height:1.4}
+  .note{position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:3;background:var(--bg);border:1px solid var(--rule);
+    padding:8px 14px;font-size:14px;width:max-content;max-width:calc(100% - 120px)}
+  .note:empty{display:none}
+  .mk{font:600 13px/1 Inter,sans-serif;cursor:pointer;padding:0;color:var(--ink);background:var(--bg);border:1px solid var(--rule)}
+  .mk.preis{padding:7px 9px;white-space:nowrap;z-index:2}
+  .mk.kreis{border-radius:50%;background:rgba(17,17,17,.86);color:var(--bg);border-color:var(--bg)}
+  .mk.plz{background:rgba(255,255,255,.9);color:var(--ink);border:1.5px dashed var(--ink)}
+  .mk.an{background:var(--red);color:var(--bg);border-color:var(--red);z-index:3}
+  #sheet{display:none;position:absolute;z-index:10;background:var(--bg);left:0;right:0;bottom:0;height:60%;border-top:1px solid var(--rule);
+    flex-direction:column}
+  body.sheet #sheet{display:flex}
+  .sh{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding:12px var(--pad);border-bottom:1px solid var(--rule)}
+  .sh b{display:block;font-size:15px} .sh span{font-size:12px;color:var(--muted)}
+  .sh button{border:0;background:none;padding:2px 0 8px 16px;font-size:14px;cursor:pointer}
+  #found{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(env(safe-area-inset-bottom) + 16px)}
+  @media (min-width:700px){ #sheet{right:auto;top:0;height:auto;width:400px;border-top:0;border-right:1px solid var(--rule)} }
+
+  /* Erklärung unten */
+  details.info{margin:28px var(--pad) 0;color:var(--muted);font-size:13px;border-top:1px solid var(--hair);padding-top:12px}
+  details.info summary{cursor:pointer;color:var(--ink)}
+
+  /* Login */
+  #lock{min-height:100vh;padding:calc(env(safe-area-inset-top) + 40px) var(--pad) 24px;max-width:480px}
+  #lock form{display:flex;flex-direction:column}
+  #lock p{color:var(--muted);margin:14px 0 28px;font-size:14px}
+  #lock input{font-size:17px;padding:10px 0;border:0;border-bottom:1px solid var(--rule);background:none;border-radius:0;outline:none}
+  #lock .open{margin-top:20px;border:0;background:var(--ink);color:var(--bg);padding:13px;font-size:15px;font-weight:600;cursor:pointer;border-radius:0}
+  .err{color:var(--red);font-size:14px;min-height:1.2em;margin-top:10px}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<section id="lock">
+  <form id="lockForm" autocomplete="on">
+    <div class="eyebrow">Wohnungen · Private Übersicht</div>
+    <h1>Heimat</h1>
+    <p>Bitte gib das Passwort ein.</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Passwort" required>
+    <button class="open" type="submit">Öffnen</button>
+    <div class="err" id="err"></div>
+  </form>
+</section>
+
+<div id="app" class="hidden">
+  <header class="hd">
+    <div class="eyebrow">Wohnungen · Private Übersicht</div>
+    <h1>Heimat</h1>
+    <div class="meta"><span id="meta"></span>
+      <span class="sortwrap"><select class="sort" id="sort" aria-label="Sortieren">
+        <option value="score">Beste zuerst</option>
+        <option value="price">Günstigste zuerst</option>
+        <option value="new">Neueste zuerst</option>
+      </select></span></div>
+  </header>
+  <div class="bar">
+    <div class="chips" id="chips">
+      <button class="chip" data-f="wien" aria-pressed="false">Wien</button>
+      <button class="chip" data-f="vbg" aria-pressed="false">Vorarlberg</button>
+      <button class="chip" data-f="bright" aria-pressed="false">Hell</button>
+      <button class="chip" data-f="outdoor" aria-pressed="false">Balkon/Garten</button>
+      <button class="chip" data-f="movein" aria-pressed="false">Einzug 2027</button>
+      <button class="chip" data-f="fresh" aria-pressed="false">Neu</button>
+      <button class="chip" data-f="saved" aria-pressed="false">Gemerkt</button>
+      <button class="chip" data-f="hidden" aria-pressed="false">Ausgeblendet</button>
+    </div>
+  </div>
+  <main>
+    <div class="list" id="list"></div>
+    <button class="more hidden" id="more">Mehr anzeigen</button>
+    <details class="info">
+      <summary>Wie wird bewertet?</summary>
+      <p id="rules"></p>
+      <p>Punkte gibt es für hell, große Räume, hohe Decken, viele Fenster, Balkon, Garten, Größe, Preis und Lage.
+      Hell und hohe Decken erkennt die Seite nur an Wörtern im Inserat. Die Reihung ist eine Vorauswahl, kein Urteil.</p>
+      <p>Auf der Karte steht ein Preis nur dort, wo Haus oder Straße bekannt sind. Schwarze Kreise zeigen die ungefähre Gegend,
+      meist bis etwa 600 m daneben. Bei gestrichelten Kreisen ist nur die Postleitzahl bekannt.</p>
+      <p id="sources"></p>
+      <div id="log"></div>
+    </details>
+  </main>
+  <div id="mapbox">
+    <div id="map"></div>
+    <div class="note" id="note" role="status"></div>
+    <section id="sheet" aria-label="Wohnungen an dieser Stelle">
+      <div class="sh"><div><b id="shTitle"></b><span id="shInfo"></span></div><button id="shClose">Schließen</button></div>
+      <div id="found"></div>
+    </section>
+  </div>
+  <button class="view-btn" id="viewBtn">Karte</button>
+</div>
+
+<dialog id="view" aria-label="Fotos">
+  <div class="vh"><span class="count"></span><a target="_blank" rel="noopener noreferrer">Zum Inserat →</a><button class="close">Schließen</button></div>
+  <div class="stage" style="display:contents"></div>
+  <div class="vf"></div>
+</dialog>
+<script>
+const PAGE = 24;
+const LS = { pw:'heimat.pw', saved:'heimat.saved', hidden:'heimat.hidden' };
+let DATA = null, shown = PAGE;
+const filters = { wien:false, vbg:false, bright:false, outdoor:false, movein:false, fresh:false, saved:false, hidden:false };
+const saved = new Set(JSON.parse(localStorage.getItem(LS.saved) || '[]'));
+const hidden = new Set(JSON.parse(localStorage.getItem(LS.hidden) || '[]'));
+// dieselbe Wohnung kann in mehreren Portalen stehen (alt = Kennungen der Doppelten)
+const ids = x => [x.id, ...(x.alt || [])];
+const inSet = (set, x) => ids(x).some(i => set.has(i));
+function toggle(set, id){
+  const x = DATA.results.find(r => r.id === id) || {id};
+  if(inSet(set, x)) ids(x).forEach(i => set.delete(i)); else set.add(id);
+}
+
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(blob, pw){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    {name:'PBKDF2', salt:b64(blob.salt), iterations:blob.iter, hash:'SHA-256'},
+    base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(blob.iv)}, key, b64(blob.ct));
+  if(!blob.gz) return JSON.parse(new TextDecoder().decode(pt));
+  return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+}
+async function load(pw){
+  const r = await fetch('data.enc?t=' + Date.now(), {cache:'no-store'});
+  if(!r.ok) throw new Error('Daten nicht gefunden');
+  return decrypt(await r.json(), pw);
+}
+
+const fmt = n => n == null ? '–' : n.toLocaleString('de-AT');
+const has = (x, ...t) => t.some(k => (x.reasons||[]).includes(k));
+const safeUrl = u => /^https?:\/\//.test(u || '') ? esc(u) : '#';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function ago(iso){
+  const m = Math.round((Date.now() - new Date(iso)) / 60000);
+  if(m < 60) return `vor ${m} Min.`;
+  const h = Math.round(m / 60); if(h < 36) return `vor ${h} Std.`;
+  return `vor ${Math.round(h/24)} Tagen`;
+}
+
+const pics = x => (x.images && x.images.length ? x.images : [x.image]).filter(u => /^https:\/\//.test(u || ''));
+// Nur das erste Foto lädt gleich, die weiteren erst beim Wischen (spart Datenvolumen)
+function gallery(x, big){
+  const p = pics(x);
+  if(!p.length) return '<div class="img"><span class="none">Kein Bild</span></div>';
+  if(p.length === 1 && !big) return `<a class="img one" href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer">
+    <div class="strip"><img src="${esc(p[0])}" alt="" loading="lazy" decoding="async"></div><span class="count">Fotos beim Anbieter →</span></a>`;
+  return `<div class="img${p.length > 1 ? ' multi' : ''}"><div class="strip" tabindex="-1">${
+    p.map((u, i) => `<img ${i ? 'data-src' : 'src'}="${esc(u)}" alt="" loading="lazy" decoding="async" draggable="false">`).join('')}</div>
+    <button class="nav prev" aria-label="Voriges Foto"><span>←</span></button>
+    <button class="nav next" aria-label="Nächstes Foto"><span>→</span></button>
+    ${p.length > 1 ? `<span class="count">1 / ${p.length}</span>` : ''}</div>`;
+}
+const pos = strip => Math.round(strip.scrollLeft / (strip.clientWidth || 1));
+function loadNear(strip, i = pos(strip)){
+  [...strip.children].slice(Math.max(0, i - 1), i + 3).forEach(im => {
+    if(im.dataset.src){ im.loading = 'eager'; im.src = im.dataset.src; im.removeAttribute('data-src'); }
+  });
+}
+function count(strip){
+  const n = strip.children.length, box = strip.closest('#view') || strip.parentNode, c = box.querySelector('.count');
+  strip.parentNode.classList.toggle('multi', n > 1);
+  if(c) c.textContent = n > 1 ? `${Math.min(pos(strip) + 1, n)} / ${n}` : '';
+}
+
+function card(x, i){
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  const feat = (x.reasons||[]).map(esc), warns = (x.warnings||[]).map(esc);
+  const isSaved = inSet(saved, x), isHidden = inSet(hidden, x);
+  const place = [x.zip, x.city].filter(Boolean).join(' ');
+  return `<article class="it" data-id="${esc(x.id)}">
+    <div class="top"><span><span class="n">${String(i + 1).padStart(2, '0')}</span>${x.new ? '<span class="new">NEU</span>' : ''}</span>
+      <span class="sc">Punkte<b>${x.score}</b></span></div>
+    ${gallery(x)}
+    <div class="price">€ ${fmt(x.rent)}</div>
+    <div class="ttl">${esc(x.title || '')}</div>
+    <div class="addr">${esc(place)}</div>
+    <div class="grid">
+      <div><small>Lage</small>${esc(x.area || '–')}</div>
+      <div><small>Zimmer</small>${fmt(x.rooms)}</div>
+      <div><small>Größe</small>${x.m2 ? fmt(x.m2) + ' m²' : '–'}</div>
+      <div><small>Pro m²</small>${x.m2 ? '€ ' + fmt(Math.round(x.rent / x.m2)) : '–'}</div>
+    </div>
+    ${feat.length ? `<div class="feat">${feat.map(cap).join(' — ')}</div>` : ''}
+    ${warns.length ? `<div class="warn">${warns.map(cap).join(' · ')}</div>` : ''}
+    <div class="act">
+      <a class="go" href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer">Zum Inserat →</a>
+      <button data-act="save" aria-pressed="${isSaved}">${isSaved ? 'Gemerkt' : 'Merken'}</button>
+      <button data-act="hide" aria-pressed="${isHidden}">${isHidden ? 'Einblenden' : 'Ausblenden'}</button>
+      <span class="src">${esc(x.source)}${x.origin ? esc(' / ' + x.origin.replace(/^www\./, '')) : ''} · ${ago(x.first_seen)}</span>
+    </div>
+  </article>`;
+}
+
+function visible(){
+  let r = DATA.results.slice();
+  if(filters.hidden) r = r.filter(x => inSet(hidden, x)); else r = r.filter(x => !inSet(hidden, x));
+  if(filters.saved) r = r.filter(x => inSet(saved, x));
+  if(filters.wien !== filters.vbg) r = r.filter(x => x.region === (filters.wien ? 'Wien' : 'Vorarlberg'));
+  if(filters.bright) r = r.filter(x => has(x, 'Hell (laut Inserat)'));
+  if(filters.movein) r = r.filter(x => has(x, 'Einzug passt', 'Einzug passt fast'));
+  if(filters.outdoor) r = r.filter(x => has(x, 'Balkon', 'Garten', 'Terrasse'));
+  if(filters.fresh) r = r.filter(x => x.new);
+  const s = document.getElementById('sort').value;
+  if(s === 'price') r.sort((a,b) => a.rent - b.rent);
+  if(s === 'new') r.sort((a,b) => new Date(b.first_seen) - new Date(a.first_seen));
+  return r;
+}
+function render(){
+  const r = visible();
+  const list = document.getElementById('list');
+  list.innerHTML = r.length ? r.slice(0, shown).map(card).join('') :
+    '<div class="empty">Keine Treffer mit diesen Filtern.</div>';
+  document.getElementById('more').classList.toggle('hidden', r.length <= shown);
+  const newCount = DATA.results.filter(x => x.new).length;
+  document.getElementById('meta').textContent =
+    `${fmt(r.length)} Treffer · ${newCount} neu · ${ago(DATA.updated)}`;
+  if(karte && document.body.classList.contains('map')) showOnMap(r);
+}
+
+// Karte: wird erst beim ersten Öffnen geladen
+let karte = null, open = null, openShown = PAGE, listTop = 0;
+const note = t => { document.getElementById('note').textContent = t; };
+function showOnMap(r){
+  const n = r.filter(x => x.geo).length;
+  note(!r.length ? 'Keine Treffer mit diesen Filtern.' : !n ? 'Die Lage kommt mit der nächsten Aktualisierung.' : '');
+  karte.zeige(r);
+  if(open) renderSheet(r);
+}
+function renderSheet(r = visible()){
+  const f = r.filter(x => open.has(x.id));
+  if(!f.length) return closeSheet();
+  const c = a => f.filter(x => x.geo && x.geo[2] === a).length;
+  document.getElementById('shTitle').textContent = f.length === 1 ? '1 Wohnung' : `${fmt(f.length)} Wohnungen`;
+  document.getElementById('shInfo').textContent = [[c('genau'), 'Lage genau'], [c('gegend'), 'Lage ungefähr'], [c('plz'), 'nur Postleitzahl bekannt']]
+    .filter(([n]) => n).map(([n, t], i, all) => all.length > 1 ? `${n} × ${t}` : t).join(' · ');
+  document.getElementById('found').innerHTML = f.slice(0, openShown).map(card).join('') +
+    (f.length > openShown ? '<button class="more" data-more>Mehr anzeigen</button>' : '');
+}
+function closeSheet(){
+  if(!open) return;
+  open = null; document.body.classList.remove('sheet'); document.getElementById('found').innerHTML = ''; karte.frei();
+}
+async function openMap(){
+  listTop = scrollY;
+  document.body.classList.add('map'); document.getElementById('viewBtn').textContent = 'Liste';
+  if(!karte){
+    note('Karte wird geladen …');
+    try{
+      if(!document.getElementById('mapcss')) document.head.insertAdjacentHTML('beforeend', '<link id="mapcss" rel="stylesheet" href="maplibre/maplibre-gl.css">');
+      const m = await import('./karte.js');
+      karte = await (openMap.p ||= m.starte(document.getElementById('map'), {fmt, onFree:closeSheet, onOpen:items => {
+        open = new Set(items.map(x => x.id)); openShown = PAGE; document.body.classList.add('sheet');
+        renderSheet(); document.getElementById('found').scrollTop = 0;
+      }}));
+    }catch(e){ openMap.p = null; note('Die Karte lässt sich hier nicht laden.'); return; }
+    if(filters.wien !== filters.vbg) karte.region(filters.wien ? 'Wien' : 'Vorarlberg');
+  }
+  karte.groesse(); render();
+}
+function closeMap(){
+  closeSheet(); document.body.classList.remove('map'); document.getElementById('viewBtn').textContent = 'Karte'; scrollTo(0, listTop);
+}
+document.getElementById('viewBtn').addEventListener('click', () => document.body.classList.contains('map') ? closeMap() : openMap());
+document.getElementById('shClose').addEventListener('click', closeSheet);
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !document.getElementById('view').open) closeSheet(); });
+
+document.getElementById('chips').addEventListener('click', e => {
+  const f = e.target.dataset?.f; if(!f) return;
+  filters[f] = !filters[f]; e.target.setAttribute('aria-pressed', filters[f]); shown = PAGE; closeSheet(); render();
+  if(karte && (f === 'wien' || f === 'vbg') && filters.wien !== filters.vbg) karte.region(filters.wien ? 'Wien' : 'Vorarlberg');
+});
+document.getElementById('sort').addEventListener('change', () => { shown = PAGE; render(); });
+document.getElementById('more').addEventListener('click', () => { shown += PAGE; render(); });
+document.getElementById('found').addEventListener('click', e => {
+  if(e.target.closest('[data-more]')){ openShown += PAGE; renderSheet(); }
+});
+for(const box of ['list', 'found']) document.getElementById(box).addEventListener('click', e => {
+  const act = e.target.closest('[data-act]'); if(act){
+    const id = act.closest('.it').dataset.id;
+    if(act.dataset.act === 'save'){ toggle(saved, id);
+      localStorage.setItem(LS.saved, JSON.stringify([...saved]));
+      if(!filters.saved){   // nur den Knopf ändern, damit das gezeigte Foto stehen bleibt
+        const on = inSet(saved, DATA.results.find(r => r.id === id) || {id});
+        act.setAttribute('aria-pressed', on); act.textContent = on ? 'Gemerkt' : 'Merken'; return;
+      } }
+    if(act.dataset.act === 'hide'){ toggle(hidden, id);
+      localStorage.setItem(LS.hidden, JSON.stringify([...hidden])); }
+    render(); return;
+  }
+});
+
+// Foto lässt sich nicht laden (gelöscht, abgelaufen, gesperrt): weglassen, beim letzten Platzhalter zeigen
+document.addEventListener('error', e => {
+  if(!e.target.matches || !e.target.matches('.strip img')) return;
+  const strip = e.target.parentNode; e.target.remove();
+  if(strip.parentNode.matches('a.img')){ strip.innerHTML = '<span class="none">Kein Bild</span>'; return; }
+  if(strip.children.length){ loadNear(strip); count(strip); }
+  else strip.parentNode.innerHTML = '<span class="none">Kein Bild</span>';
+}, true);
+document.addEventListener('scroll', e => {
+  if(e.target.classList && e.target.classList.contains('strip')){ loadNear(e.target); count(e.target); }
+}, true);
+for(const ev of ['pointerdown', 'pointerover'])
+  document.addEventListener(ev, e => { const s = e.target.closest && e.target.closest('.strip'); if(s) loadNear(s); }, {passive:true});
+const step = (strip, d) => { loadNear(strip, pos(strip) + d); strip.scrollBy({left: d * strip.clientWidth, behavior:'smooth'}); };
+document.addEventListener('click', e => {
+  const nav = e.target.closest('.nav');
+  if(nav) step(nav.parentNode.querySelector('.strip'), nav.classList.contains('next') ? 1 : -1);
+});
+
+const view = document.getElementById('view');
+function openView(x, i){
+  view.querySelector('.stage').innerHTML = gallery(x, true).replace(/<span class="count">.*?<\/span>/, '');
+  view.querySelector('a').href = /^https?:\/\//.test(x.url || '') ? x.url : '#';
+  view.querySelector('.vf').textContent = `€ ${fmt(x.rent)} · ${x.m2 ? fmt(x.m2) + ' m² · ' : ''}${[x.zip, x.city].filter(Boolean).join(' ')}`;
+  document.body.style.overflow = 'hidden';
+  view.showModal();
+  const strip = view.querySelector('.strip');
+  if(strip){ loadNear(strip, i); strip.scrollLeft = i * strip.clientWidth; count(strip); }
+}
+view.addEventListener('close', () => { document.body.style.overflow = ''; view.querySelector('.stage').innerHTML = ''; });
+view.querySelector('.close').addEventListener('click', () => view.close());
+view.addEventListener('keydown', e => {
+  const strip = view.querySelector('.strip'), d = {ArrowRight:1, ArrowLeft:-1}[e.key];
+  if(strip && d){ e.preventDefault(); step(strip, d); }
+});
+for(const box of ['list', 'found']) document.getElementById(box).addEventListener('click', e => {
+  const im = e.target.closest('div.img .strip img'); if(!im) return;
+  const x = DATA.results.find(r => r.id === im.closest('.it').dataset.id);
+  if(x) openView({...x, images: [...im.parentNode.children].map(n => n.dataset.src || n.src)}, [...im.parentNode.children].indexOf(im));
+});
+
+async function unlock(pw, silent){
+  try{
+    DATA = await load(pw);
+    localStorage.setItem(LS.pw, pw);
+    document.getElementById('lock').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    document.getElementById('log').innerHTML =
+      '<p>Letzter Lauf:</p><pre style="white-space:pre-wrap;font-size:11px">' + esc((DATA.log||[]).join('\n')) + '</pre>';
+    document.getElementById('rules').textContent = DATA.rules || '';
+    document.getElementById('sources').textContent = 'Quellen: ' + (DATA.sources||[]).join(', ') + '. Dreimal täglich aktualisiert.';
+    render();
+  }catch(err){
+    if(!silent) document.getElementById('err').textContent =
+      err.name === 'OperationError' ? 'Falsches Passwort.' : 'Fehler: ' + err.message;
+    localStorage.removeItem(LS.pw);
+  }
+}
+document.getElementById('lockForm').addEventListener('submit', e => {
+  e.preventDefault(); unlock(document.getElementById('pw').value.trim());
+});
+const pre = new URLSearchParams(location.hash.slice(1)).get('k');
+if(pre){ history.replaceState(null, '', location.pathname); unlock(pre); }
+else if(localStorage.getItem(LS.pw)) unlock(localStorage.getItem(LS.pw), true);
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && DATA && localStorage.getItem(LS.pw))
+    load(localStorage.getItem(LS.pw)).then(d => { DATA = d; render(); }).catch(()=>{});
+});
+</script>
+</body>
+</html>
